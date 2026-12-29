@@ -46,7 +46,7 @@ final class ExampleKernel extends Kernel
         $framework = ['secret' => 'example', 'lock' => 'flock'];
 
         if ($proxies = getenv('TRUSTED_PROXIES')) {
-            $framework += ['trusted_proxies' => $proxies, 'trusted_headers' => ['x-forwarded-for']];
+            $framework += ['trusted_proxies' => $proxies, 'trusted_headers' => ['x-forwarded-for', 'x-forwarded-port', 'x-forwarded-proto']];
         }
 
         $container->extension('framework', $framework);

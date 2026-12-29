@@ -66,8 +66,11 @@ final class IpwhoSubscriber implements EventSubscriberInterface
 
         $request = $event->getRequest();
         $visitor = $this->visitor->of($request);
+        // The firewall answers a login before its controller is reached, so
+        // the rules of the controller the route names are applied here too.
+        $rules = [...$this->appRules, ...$this->routedRules($request->attributes->get('_controller'))];
 
-        if (($response = $this->refusal($request, $visitor, $this->appRules)) !== null) {
+        if (($response = $this->refusal($request, $visitor, $rules)) !== null) {
             $event->setResponse($response);
         }
     }
@@ -108,6 +111,41 @@ final class IpwhoSubscriber implements EventSubscriberInterface
 
         while ($class !== null && ($class = $class->getParentClass() ?: null) !== null) {
             foreach ($class->getAttributes(CountryRule::class, ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
+                $rules[] = $attribute->newInstance();
+            }
+        }
+
+        return $rules;
+    }
+
+    /**
+     * Read without creating the controller, so only a route that names its
+     * controller by class is covered. onKernelController() covers the rest.
+     *
+     * @return list<CountryRule>
+     */
+    private function routedRules(mixed $controller): array
+    {
+        [$class, $method] = match (true) {
+            is_string($controller) => explode('::', $controller, 2) + [1 => '__invoke'],
+            is_array($controller) => $controller + [null, null],
+            default => [null, null],
+        };
+
+        if (! is_string($class) || ! is_string($method) || ! class_exists($class) || ! method_exists($class, $method)) {
+            return [];
+        }
+
+        $rules = [];
+        $class = new ReflectionClass($class);
+        $reflections = [$class->getMethod($method)];
+
+        do {
+            $reflections[] = $class;
+        } while (($class = $class->getParentClass()) !== false);
+
+        foreach ($reflections as $reflection) {
+            foreach ($reflection->getAttributes(CountryRule::class, ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
                 $rules[] = $attribute->newInstance();
             }
         }

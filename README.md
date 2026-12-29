@@ -27,6 +27,8 @@ Get an API key from the [free plan](https://www.ipwho.org/free-plan) (2,000 look
 IPWHO_API_KEY=your-key
 ```
 
+Symfony does not read `.env.local` in tests, so add `IPWHO_API_KEY=test` to `.env.test`, or your tests' requests fail for lack of a key. `WebTestCase` requests come from `127.0.0.1`, which is never sent to IPWho.org. A test that gives a request a public address would call the API.
+
 There is no other config to write. **Every request that reaches your app is now looked up**, before the firewall. Files your web server serves itself are not.
 
 ## Use
@@ -101,6 +103,8 @@ Any property can be `null`. `region` and `city` often are. Location from an IP a
 
 A rule on a class covers all its actions, and those of classes that extend it. Rules follow the controller, not the URL, so they hold however the route was reached, sub-requests included.
 
+Rules are also checked as soon as the route is matched, before the security firewall, so a rule on your login action covers the login POST the firewall answers. That needs the route to name the controller by its class, as `#[Route]` does. A route with no controller of yours, such as a logout route Symfony generates, takes only the app-wide rules below.
+
 For the whole app, in `config/packages/ipwho.yaml`:
 
 ```yaml
@@ -142,7 +146,7 @@ A failed lookup never fails the request (an error thrown by your own resolver or
 | `no_public_ip` | The address is private, local or missing. Nothing was sent. |
 | `not_found` | The API does not recognise the address. |
 | `skipped` | Your skip service returned true. |
-| `timeout`, `network_error`, `bad_response`, `http_500`, `runtime_unavailable` and similar | The lookup failed. It is tried again after a minute. |
+| `timeout`, `network_error`, `bad_response`, `http_500`, `runtime_unavailable` and similar | The lookup failed. It is tried again after a minute. After a timeout or network error, no other lookup starts for 5 seconds; known answers are still used. |
 | `invalid_api_key`, `missing_entitlement`, `rate_limit_exceeded`, `burst_limit_exceeded` and other [API refusals](https://www.ipwho.org/docs/gettingstarted/errors) (401, 403, 429) | The API refused. The bundle stops calling for a minute (a second for the burst limit), then tries again. |
 
 Failures are logged as warnings. To report them your way, listen for `Ipwho\Symfony\Event\LookupFailedEvent`. Your key is never in either.
@@ -156,10 +160,10 @@ The bundle looks up `$request->getClientIp()`, which follows Symfony's [trusted 
 ```yaml
 framework:
     trusted_proxies: '10.0.0.1'
-    trusted_headers: ['x-forwarded-for']
+    trusted_headers: ['x-forwarded-for', 'x-forwarded-port', 'x-forwarded-proto']
 ```
 
-Leave one out, and every visitor looks like your proxy, so no country is known. Trust too much, and a visitor can choose their own address and get past your rules: `REMOTE_ADDR` trusts whoever connects to your app, so use it only when your app can be reached through your proxy and no other way. With no proxy, leave it unset.
+Leave one out, and every visitor looks like your proxy: you get no country, or, when the proxy has a public address (Cloudflare, for example), the proxy's country, with no error. Trust too much, and a visitor can choose their own address and get past your rules: `REMOTE_ADDR` trusts whoever connects to your app, so use it only when your app can be reached through your proxy and no other way. With no proxy, leave it unset.
 
 On a host that puts the address in its own header, write a resolver:
 
@@ -185,7 +189,7 @@ The guide to [a visitor's real IP address](https://www.ipwho.org/guides/get-visi
 
 Each new visitor address uses one lookup (IPv6 addresses in the same /64 share one). The answer is kept for 24 hours in a Symfony cache pool (`cache.app`), and requests that arrive together share one lookup, across PHP processes. An older answer is kept for up to 7 more days, and used only if a new lookup can't be made. Bots have IP addresses too, so count their traffic when you choose a plan.
 
-**The cache pool matters.** PHP forgets everything between requests, so the pool has to be shared: the default filesystem pool, Redis or a database all are; an array pool is not. The shared lookup uses your `framework.lock` store. Servers that don't share a cache each keep their own answers, and clearing the pool starts again. If the cache stops working, lookups are still made and a warning is logged.
+**The cache pool matters.** PHP forgets everything between requests, so the pool has to be shared: the default filesystem pool, Redis or a database all are; an array pool is not. The shared lookup uses your `framework.lock` store. Servers that don't share a cache each keep their own answers, and clearing the pool starts again. If the cache or the lock store stops working, lookups are still made and a warning is logged.
 
 About `max_entries` addresses are kept, each with one small record used to drop the oldest.
 
@@ -194,7 +198,7 @@ About `max_entries` addresses are kept, each with one small record used to drop 
 | `ipwho.` | Default | |
 | --- | --- | --- |
 | `api_key` | `%env(default::IPWHO_API_KEY)%` | Sent in the `X-API-Key` header, never in the URL. |
-| `timeout` | `1.5` | Longest a request waits for a lookup, in seconds. |
+| `timeout` | `1.5` | Time limit for a lookup, in seconds. libcurl can go past it while your server's DNS resolver is stuck. |
 | `cache_ttl` | `86400` | How long an answer is kept, in seconds. |
 | `max_entries` | `10000` | Most addresses kept in the cache. |
 | `cache` | `cache.app` | The cache pool. |

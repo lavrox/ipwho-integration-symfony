@@ -29,7 +29,7 @@ final class IpwhoSymfonyBundle extends AbstractBundle
                 ->scalarNode('api_key')->defaultValue('%env(default::IPWHO_API_KEY)%')
                     ->info('Sent in the X-API-Key header. Free key: https://www.ipwho.org/free-plan')->end()
                 ->floatNode('timeout')->defaultValue(1.5)->min(0.001)->max(60)
-                    ->info('Longest a request waits for a lookup, in seconds.')->end()
+                    ->info('Time limit for a lookup, in seconds. A stuck DNS resolver can go past it.')->end()
                 ->integerNode('cache_ttl')->defaultValue(86400)->min(0)
                     ->info('How long an answer is kept, in seconds.')->end()
                 ->integerNode('max_entries')->defaultValue(10000)->min(1)

@@ -11,6 +11,8 @@ use Ipwho\Symfony\Event\CountryRefusedEvent;
 use Ipwho\Symfony\Tests\App\FakeApi;
 use Ipwho\Symfony\Tests\App\TestListener;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
 
 class CountryRulesTest extends TestCase
 {
@@ -63,6 +65,21 @@ class CountryRulesTest extends TestCase
     public function test_a_rule_on_a_parent_class_holds(): void
     {
         $this->assertSame(403, $this->statusOf('/account'));
+    }
+
+    public function test_a_rule_holds_when_something_answers_before_the_controller(): void
+    {
+        // The security firewall answers a login POST here, at priority 8.
+        TestListener::$onRequest = fn (RequestEvent $event) => $event->setResponse(new Response('signed in'));
+
+        // A rule on a method, on a parent class and on an invokable controller.
+        foreach (['/blocked', '/account', '/shop'] as $path) {
+            $this->assertSame(403, $this->visit('91.0.0.1', $path, 'POST')->getStatusCode(), $path);
+        }
+
+        foreach (['/eu', '/health'] as $path) {
+            $this->assertSame('signed in', $this->visit('91.0.0.1', $path, 'POST')->getContent(), $path);
+        }
     }
 
     public function test_a_custom_refusal(): void

@@ -34,6 +34,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         TestLogger::$broken = false;
         TestListener::$onFailure = null;
         TestListener::$onRefusal = null;
+        TestListener::$onRequest = null;
     }
 
     protected function tearDown(): void

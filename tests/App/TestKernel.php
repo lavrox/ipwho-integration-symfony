@@ -73,6 +73,7 @@ class TestKernel extends Kernel
         $services->set(Shop::class)->public()->tag('controller.service_arguments');
         $services->set(Account::class)->public()->tag('controller.service_arguments');
         $services->set(TestListener::class)
+            ->tag('kernel.event_listener', ['event' => 'kernel.request', 'method' => 'request', 'priority' => 8])
             ->tag('kernel.event_listener', ['event' => LookupFailedEvent::class, 'method' => 'failed'])
             ->tag('kernel.event_listener', ['event' => CountryRefusedEvent::class, 'method' => 'refused']);
     }

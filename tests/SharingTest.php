@@ -7,11 +7,16 @@ namespace Ipwho\Symfony\Tests;
 use Closure;
 use Ipwho\Symfony\CacheStore;
 use Ipwho\Symfony\LookupClient;
+use Ipwho\Symfony\Reporter;
 use Ipwho\Symfony\Tests\App\FakeApi;
+use Psr\Cache\CacheItemInterface;
 use Ipwho\Symfony\Tests\App\TestLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\Clock;
+use Symfony\Component\Lock\Exception\LockConflictedException;
+use Symfony\Component\Lock\Key;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\PersistingStoreInterface;
 use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
 
@@ -141,11 +146,66 @@ class SharingTest extends TestCase
         $this->assertSame(2, $calls);
     }
 
+    public function test_a_lock_store_that_is_down_does_not_stop_lookups(): void
+    {
+        // What a Memcached lock store can do when its server is down: say the lock is taken.
+        $locks = new LockFactory(new class implements PersistingStoreInterface
+        {
+            public function save(Key $key): void
+            {
+                throw new LockConflictedException();
+            }
+
+            public function delete(Key $key): void {}
+
+            public function exists(Key $key): bool
+            {
+                return false;
+            }
+
+            public function putOffExpiration(Key $key, float $ttl): void
+            {
+                throw new LockConflictedException();
+            }
+        });
+        // With a cache that works, and with one that only says no.
+        $pools = [new ArrayAdapter(), new class extends ArrayAdapter
+        {
+            public function save(CacheItemInterface $item): bool
+            {
+                return false;
+            }
+        }];
+
+        foreach ($pools as $pool) {
+            TestLogger::$records = [];
+            $calls = 0;
+            $slept = 0;
+            $client = new LookupClient(
+                'test-key',
+                $this->answering($calls),
+                new CacheStore($pool, $locks, new Reporter(new TestLogger())),
+                1.5,
+                86400,
+                10000,
+                static function (): void {},
+                static fn (): float => (float) Clock::get()->now()->format('U.u'),
+                static function () use (&$slept): void {
+                    $slept++;
+                },
+            );
+
+            $this->assertSame('DE', $client->find('91.0.0.1')->countryCode);
+            $this->assertSame([1, 0], [$calls, $slept]);
+            $this->assertSame(['ipwho: the cache or its lock store is not working; lookups are still made'], TestLogger::ours());
+        }
+    }
+
     public function test_a_broken_cache_does_not_fail_the_request(): void
     {
         $this->boot(['cache' => 'test.broken_pool']);
 
         $this->assertSame('DE', $this->json('91.0.0.1')['countryCode']);
-        $this->assertContains('ipwho: the cache is not working, so answers are not reused', TestLogger::ours());
+        $this->assertContains('ipwho: the cache or its lock store is not working; lookups are still made', TestLogger::ours());
     }
 }

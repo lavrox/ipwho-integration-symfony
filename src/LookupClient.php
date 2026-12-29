@@ -35,6 +35,9 @@ final class LookupClient
     /** How long a failed lookup is not tried again. */
     private const RETRY = 60;
 
+    /** How long no lookup starts after one timed out or could not connect. */
+    private const NETWORK_PAUSE = 5;
+
     /**
      * @param  Closure(string, array<string, string>, float): array{0: int, 1: string}  $transport
      * @param  Closure(string, ?int, string): void  $report
@@ -128,6 +131,7 @@ final class LookupClient
         $known = ($entry['known'] ?? false) ? $this->restore($ip, $entry) : null;
         $started = hrtime(true);
         $waited = 0.0;
+        $probed = false;
 
         do {
             if (($code = $this->pauseCode()) !== null) {
@@ -147,6 +151,16 @@ final class LookupClient
                         : $this->fetch($ip, $key, $entry, max(min(0.05, $this->timeout), $this->timeout - $waited));
                 } finally {
                     $release();
+                }
+            }
+
+            // A store that is down can refuse a lock just as a busy one does.
+            // Then nobody is looking the address up, so this request does.
+            if (! $probed) {
+                $probed = true;
+
+                if (! $this->store->works(self::PREFIX.'probe.'.bin2hex(random_bytes(8)))) {
+                    return $this->fetch($ip, $key, $entry, $this->timeout);
                 }
             }
 
@@ -198,8 +212,13 @@ final class LookupClient
             // The error is not passed on: it could carry request details.
             $late = $error instanceof TimeoutExceptionInterface
                 || (hrtime(true) - $started) / 1e9 >= $timeout * 0.95;
+            $code = $late ? 'timeout' : 'network_error';
 
-            return $this->fail($ip, $key, $entry, $late ? 'timeout' : 'network_error', null);
+            // A stuck DNS resolver can hold a request well past the time limit,
+            // so the visitors behind this one don't try straight away.
+            $this->pause('pause_net', $code, self::NETWORK_PAUSE);
+
+            return $this->fail($ip, $key, $entry, $code, null);
         }
 
         $body = json_decode($raw, true);
@@ -254,7 +273,8 @@ final class LookupClient
         $known = ($entry['known'] ?? false) ? $entry : null;
 
         if ($refused) {
-            $this->pause($code);
+            $burst = $code === 'burst_limit_exceeded';
+            $this->pause($burst ? 'pause_burst' : 'pause', $code, $burst ? 1 : self::RETRY);
         } elseif ($known !== null) {
             $this->write($key, $entry, ['until' => $this->now() + self::RETRY] + $known, $this->cacheTtl + self::KEEP);
         } else {
@@ -272,25 +292,17 @@ final class LookupClient
     }
 
     /**
-     * After a refusal that would only repeat, stop calling for a while. The two
-     * kinds have their own cache keys, so a short burst pause arriving late can
-     * never cut a longer one.
+     * Stops calling for a while. Each kind of pause has its own cache key, so a
+     * short one arriving late can never cut a longer one.
      */
-    private function pause(string $code): void
+    private function pause(string $name, string $code, int $seconds): void
     {
-        $burst = $code === 'burst_limit_exceeded';
-        $seconds = $burst ? 1 : self::RETRY;
-
-        $this->store->put(
-            self::PREFIX.($burst ? 'pause_burst' : 'pause'),
-            ['until' => $this->now() + $seconds, 'code' => $code],
-            $seconds + 1,
-        );
+        $this->store->put(self::PREFIX.$name, ['until' => $this->now() + $seconds, 'code' => $code], $seconds + 1);
     }
 
     private function pauseCode(): ?string
     {
-        foreach (['pause', 'pause_burst'] as $name) {
+        foreach (['pause', 'pause_burst', 'pause_net'] as $name) {
             $pause = $this->read(self::PREFIX.$name);
 
             if ($this->isFresh($pause)) {

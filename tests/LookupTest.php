@@ -13,6 +13,7 @@ use Ipwho\Symfony\Tests\App\TestKernel;
 use Ipwho\Symfony\Tests\App\TestListener;
 use Ipwho\Symfony\Tests\App\TestLogger;
 use RuntimeException;
+use Symfony\Component\HttpClient\Exception\TimeoutException;
 use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -228,6 +229,29 @@ class LookupTest extends TestCase
         $this->assertSame('DE', $this->json('91.0.0.1')['countryCode']);
     }
 
+    public function test_after_a_timeout_or_network_error_no_lookup_starts_for_a_few_seconds(): void
+    {
+        foreach ([1 => [TimeoutException::class, 'timeout'], 2 => [TransportException::class, 'network_error']] as $block => [$error, $code]) {
+            $this->clock->sleep(120);
+            FakeApi::$reply = null;
+            $this->assertSame('DE', $this->json("91.0.{$block}.9")['countryCode']);
+            $this->clock->sleep(25 * 3600);
+            FakeApi::$calls = [];
+            FakeApi::$reply = fn () => throw new $error('no answer');
+
+            $this->assertSame($code, $this->json("91.0.{$block}.1")['error']);
+            $this->assertSame($code, $this->json("91.0.{$block}.2")['error']);
+            // A known answer is still used.
+            $this->assertSame('DE', $this->json("91.0.{$block}.9")['countryCode']);
+            $this->assertCount(1, FakeApi::$calls, $code);
+
+            $this->clock->sleep(6);
+            FakeApi::$reply = null;
+            $this->assertSame('DE', $this->json("91.0.{$block}.2")['countryCode']);
+            $this->assertCount(2, FakeApi::$calls, $code);
+        }
+    }
+
     public function test_after_a_refusal_it_stops_calling_for_a_minute(): void
     {
         foreach ([1 => 401, 2 => 403, 3 => 429] as $block => $status) {
@@ -287,6 +311,7 @@ class LookupTest extends TestCase
         };
 
         $this->assertSame('network_error', $this->json('91.0.0.1')['error']);
+        $this->clock->sleep(6); // past the pause after a network error
         $this->assertSame('http_500', $this->json('91.0.0.2')['error']);
 
         $this->assertCount(2, $seen);

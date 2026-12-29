@@ -64,7 +64,12 @@ class CacheStore
 
         try {
             $lock = $this->locks?->createLock($key, 5);
-            $lock?->acquire(true);
+            $started = hrtime(true);
+
+            // Never acquire(true): with a store that is down (Memcached) it does not return.
+            while ($lock !== null && ! $lock->acquire(false) && hrtime(true) - $started < 20_000_000) {
+                usleep(1000);
+            }
         } catch (Throwable) {
             // Without the lock two requests may get the same number, which is harmless.
         }
@@ -107,16 +112,44 @@ class CacheStore
         }, $none);
     }
 
+    /**
+     * Whether the store keeps a value and gives out a lock, both under a name
+     * nobody else uses. A store that is down may only say no, without an error.
+     */
+    public function works(string $key): bool
+    {
+        $this->put($key, 'ok', 5);
+        $release = $this->get($key) === 'ok' ? $this->lock($key.':lock', 5) : null;
+        $this->forget($key);
+
+        if ($release === null) {
+            $this->fail();
+
+            return false;
+        }
+
+        $release();
+
+        return true;
+    }
+
+    private function fail(): void
+    {
+        if ($this->failed) {
+            return;
+        }
+
+        $this->failed = true;
+        $this->reporter?->report('cache_error', null, 'ipwho: the cache or its lock store is not working; lookups are still made');
+    }
+
     private function guard(Closure $work, mixed $fallback): mixed
     {
         try {
             return $work();
         } catch (Throwable) {
             // The exception is not passed on: it can hold connection details.
-            if (! $this->failed) {
-                $this->failed = true;
-                $this->reporter?->report('cache_error', null, 'ipwho: the cache is not working, so answers are not reused');
-            }
+            $this->fail();
 
             return $fallback;
         }
