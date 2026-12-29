@@ -1,0 +1,45 @@
+{
+    "name": "ipwho/symfony",
+    "description": "IP geolocation bundle for Symfony, using the IPWho.org IP geolocation API (https://www.ipwho.org): country, currency, time zone and VPN/Tor flags on each request, with country block and allow lists.",
+    "type": "symfony-bundle",
+    "license": "MIT",
+    "keywords": ["lavrox", "ipwho", "geoip", "ip-geolocation", "symfony", "symfony-bundle"],
+    "homepage": "https://www.ipwho.org",
+    "authors": [
+        { "name": "Lavrox", "homepage": "https://lavrox.com" }
+    ],
+    "support": {
+        "source": "https://github.com/lavrox/ipwho-integration-symfony",
+        "issues": "https://github.com/lavrox/ipwho-integration-symfony/issues"
+    },
+    "require": {
+        "php": "^8.2",
+        "ext-curl": "*",
+        "ext-json": "*",
+        "psr/cache": "^3.0",
+        "psr/log": "^3.0",
+        "symfony/cache": "^7.4 || ^8.0",
+        "symfony/clock": "^7.4 || ^8.0",
+        "symfony/framework-bundle": "^7.4 || ^8.0",
+        "symfony/http-client": "^7.4 || ^8.0",
+        "symfony/lock": "^7.4 || ^8.0"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5 || ^12.5 || ^13.0"
+    },
+    "autoload": {
+        "psr-4": { "Ipwho\\Symfony\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "Ipwho\\Symfony\\Tests\\": "tests/" }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": { "dev-main": "0.1.x-dev" }
+    }
+}

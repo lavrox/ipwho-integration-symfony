@@ -1,0 +1,58 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: PHP ${{ matrix.php }}, Symfony ${{ matrix.symfony }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '8.2', symfony: '7.4' }
+          - { php: '8.5', symfony: '8.2' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl
+          coverage: none
+      - run: composer validate --strict
+      - name: Require Symfony ${{ matrix.symfony }}
+        run: |
+          for package in cache clock framework-bundle http-client lock; do
+            composer require "symfony/$package:${{ matrix.symfony }}.*" --no-update
+          done
+      - run: composer update --no-interaction --no-progress
+      - run: composer show symfony/http-kernel | grep -E '^versions'
+      # A real Symfony kernel against a stand-in API. No API key, no calls to ipwho.org.
+      - run: vendor/bin/phpunit
+      - name: Run the example
+        run: |
+          set -euxo pipefail
+          # A made-up key: the requests come from 127.0.0.1, so nothing is looked up.
+          IPWHO_API_KEY=ci-dummy-key php -S 127.0.0.1:8124 example/index.php > "$RUNNER_TEMP/example.log" 2>&1 &
+          curl --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8124/ | tee "$RUNNER_TEMP/out.json"
+          grep -q '"error":"no_public_ip"' "$RUNNER_TEMP/out.json"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8124/anz)" = 403
+      - name: Install into a new Symfony app, as a user would
+        run: |
+          set -euxo pipefail
+          # The files a download of the repository holds (see .gitattributes).
+          mkdir "$RUNNER_TEMP/pkg"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/pkg"
+          cd "$RUNNER_TEMP"
+          composer create-project "symfony/skeleton:${{ matrix.symfony }}.*" app --no-interaction --no-progress
+          cd app
+          composer config repositories.ipwho '{"type":"path","url":"../pkg","options":{"symlink":false}}'
+          composer require "ipwho/symfony:@dev" --no-interaction --no-progress
+          grep IpwhoBundle config/bundles.php
+          # A build step with no API key must still work.
+          APP_ENV=prod php bin/console cache:clear
+          php bin/console debug:config ipwho
