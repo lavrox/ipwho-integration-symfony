@@ -11,17 +11,19 @@ use InvalidArgumentException;
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD | Attribute::TARGET_FUNCTION | Attribute::IS_REPEATABLE)]
 final class AllowCountries extends CountryRule
 {
-    public function __construct(array|string $countries, ?string $unknown = null, ?int $status = null)
+    public function codes(): array
     {
-        parent::__construct($countries, $unknown, $status);
+        $codes = parent::codes();
 
-        if ($this->countries === []) {
+        if ($codes === []) {
             throw new InvalidArgumentException('#[AllowCountries]: the list is empty, which would block every country');
         }
+
+        return $codes;
     }
 
-    protected function refusesCountry(string $code): bool
+    protected function refusesCountry(array $codes, string $code): bool
     {
-        return ! in_array($code, $this->countries, true);
+        return ! in_array($code, $codes, true);
     }
 }

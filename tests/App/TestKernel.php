@@ -6,7 +6,7 @@ namespace Ipwho\Symfony\Tests\App;
 
 use Ipwho\Symfony\Event\CountryRefusedEvent;
 use Ipwho\Symfony\Event\LookupFailedEvent;
-use Ipwho\Symfony\IpwhoBundle;
+use Ipwho\Symfony\IpwhoSymfonyBundle;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -27,7 +27,7 @@ class TestKernel extends Kernel
 
     public function registerBundles(): iterable
     {
-        return [new FrameworkBundle(), new IpwhoBundle()];
+        return [new FrameworkBundle(), new IpwhoSymfonyBundle()];
     }
 
     public function getProjectDir(): string

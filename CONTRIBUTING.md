@@ -19,4 +19,4 @@ The repository has to be public. Submit its URL once at packagist.org, then tag 
 
 ## Layout
 
-`src/LookupClient.php` (cache, pauses, the call) · `src/Visitor.php` (one answer per request) · `src/EventListener/` (lookup and rules) · `src/Attribute/` · `src/IpwhoBundle.php` (config) · `tests/` · `example/index.php`.
+`src/LookupClient.php` (cache, pauses, the call) · `src/Visitor.php` (one answer per request) · `src/EventListener/` (lookup and rules) · `src/Attribute/` · `src/IpwhoSymfonyBundle.php` (config) · `tests/` · `example/index.php`.

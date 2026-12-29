@@ -113,16 +113,16 @@ class CountryRulesTest extends TestCase
         $this->assertInstanceOf(InvalidArgumentException::class, $this->thrown()[0] ?? null);
 
         $mistakes = [
-            fn () => new BlockCountries(['Germany']),
-            fn () => new BlockCountries(['EU']),
-            fn () => new AllowCountries([]),
-            fn () => new BlockCountries(['DE'], unknown: 'deny'),
-            fn () => new BlockCountries(['DE'], status: 200),
+            new BlockCountries(['Germany']),
+            new BlockCountries(['EU']),
+            new AllowCountries([]),
+            new BlockCountries(['DE'], unknown: 'deny'),
+            new BlockCountries(['DE'], status: 200),
         ];
 
         foreach ($mistakes as $index => $mistake) {
             try {
-                $mistake();
+                $mistake->refuses(null, 'allow');
                 $this->fail("mistake {$index} was accepted");
             } catch (InvalidArgumentException) {
                 $this->addToAssertionCount(1);

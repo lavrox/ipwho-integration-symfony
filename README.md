@@ -17,7 +17,7 @@ composer config repositories.ipwho-symfony vcs https://github.com/lavrox/ipwho-i
 composer require ipwho/symfony:dev-main
 ```
 
-Symfony Flex registers the bundle. Without Flex, add `Ipwho\Symfony\IpwhoBundle::class => ['all' => true],` to `config/bundles.php`.
+Symfony Flex registers the bundle. Without Flex, add `Ipwho\Symfony\IpwhoSymfonyBundle::class => ['all' => true],` to `config/bundles.php`.
 
 ## Set up
 

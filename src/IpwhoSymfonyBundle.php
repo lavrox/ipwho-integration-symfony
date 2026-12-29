@@ -17,8 +17,11 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service_closure;
 
-final class IpwhoBundle extends AbstractBundle
+/** The name is the one Symfony Flex looks for, so it registers the bundle itself. */
+final class IpwhoSymfonyBundle extends AbstractBundle
 {
+    protected string $extensionAlias = 'ipwho';
+
     public function configure(DefinitionConfigurator $definition): void
     {
         $definition->rootNode()

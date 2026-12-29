@@ -10,8 +10,8 @@ use Attribute;
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD | Attribute::TARGET_FUNCTION | Attribute::IS_REPEATABLE)]
 final class BlockCountries extends CountryRule
 {
-    protected function refusesCountry(string $code): bool
+    protected function refusesCountry(array $codes, string $code): bool
     {
-        return in_array($code, $this->countries, true);
+        return in_array($code, $codes, true);
     }
 }

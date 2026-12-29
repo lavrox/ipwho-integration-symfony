@@ -52,7 +52,7 @@ jobs:
           cd app
           composer config repositories.ipwho '{"type":"path","url":"../pkg","options":{"symlink":false}}'
           composer require "ipwho/symfony:@dev" --no-interaction --no-progress
-          grep IpwhoBundle config/bundles.php
+          grep IpwhoSymfonyBundle config/bundles.php
           # A build step with no API key must still work.
           APP_ENV=prod php bin/console cache:clear
           php bin/console debug:config ipwho

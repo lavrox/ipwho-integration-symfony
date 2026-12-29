@@ -15,7 +15,7 @@
 use Ipwho\Symfony\Attribute\AllowCountries;
 use Ipwho\Symfony\Attribute\BlockCountries;
 use Ipwho\Symfony\IpInfo;
-use Ipwho\Symfony\IpwhoBundle;
+use Ipwho\Symfony\IpwhoSymfonyBundle;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -33,7 +33,7 @@ final class ExampleKernel extends Kernel
 
     public function registerBundles(): iterable
     {
-        return [new FrameworkBundle(), new IpwhoBundle()];
+        return [new FrameworkBundle(), new IpwhoSymfonyBundle()];
     }
 
     public function getProjectDir(): string
