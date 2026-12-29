@@ -35,7 +35,9 @@ final class LookupClient
     /** How long a failed lookup is not tried again. */
     private const RETRY = 60;
 
-    /** How long no lookup starts after one timed out or could not connect. */
+    /** After this many lookups in a row with no answer, no lookup starts for a while. */
+    private const NETWORK_FAILURES = 3;
+
     private const NETWORK_PAUSE = 5;
 
     /**
@@ -215,11 +217,17 @@ final class LookupClient
             $code = $late ? 'timeout' : 'network_error';
 
             // A stuck DNS resolver can hold a request well past the time limit,
-            // so the visitors behind this one don't try straight away.
-            $this->pause('pause_net', $code, self::NETWORK_PAUSE);
+            // so while it lasts visitors don't all try. One slow lookup is not
+            // enough: during a pause, block rules let new visitors through.
+            if ($this->store->increment(self::PREFIX.'failures') >= self::NETWORK_FAILURES) {
+                $this->pause('pause_net', $code, self::NETWORK_PAUSE);
+            }
 
             return $this->fail($ip, $key, $entry, $code, null);
         }
+
+        // Any answer ends the run of failures.
+        $this->store->forget(self::PREFIX.'failures');
 
         $body = json_decode($raw, true);
         $body = is_array($body) ? $body : [];

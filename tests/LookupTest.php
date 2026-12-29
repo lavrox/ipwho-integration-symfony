@@ -229,26 +229,49 @@ class LookupTest extends TestCase
         $this->assertSame('DE', $this->json('91.0.0.1')['countryCode']);
     }
 
-    public function test_after_a_timeout_or_network_error_no_lookup_starts_for_a_few_seconds(): void
+    public function test_three_timeouts_or_network_errors_in_a_row_pause_lookups_for_a_few_seconds(): void
     {
         foreach ([1 => [TimeoutException::class, 'timeout'], 2 => [TransportException::class, 'network_error']] as $block => [$error, $code]) {
+            $down = fn () => throw new $error('no answer');
+            $fails = fn (int $host) => $this->assertSame($code, $this->json("91.0.{$block}.{$host}")['error'], (string) $host);
+            $works = fn (int $host) => $this->assertSame('DE', $this->json("91.0.{$block}.{$host}")['countryCode'], (string) $host);
+
             $this->clock->sleep(120);
             FakeApi::$reply = null;
-            $this->assertSame('DE', $this->json("91.0.{$block}.9")['countryCode']);
+            $works(9);
             $this->clock->sleep(25 * 3600);
             FakeApi::$calls = [];
-            FakeApi::$reply = fn () => throw new $error('no answer');
 
-            $this->assertSame($code, $this->json("91.0.{$block}.1")['error']);
-            $this->assertSame($code, $this->json("91.0.{$block}.2")['error']);
-            // A known answer is still used.
-            $this->assertSame('DE', $this->json("91.0.{$block}.9")['countryCode']);
-            $this->assertCount(1, FakeApi::$calls, $code);
+            // Two failures, then an answer: the count starts again.
+            FakeApi::$reply = $down;
+            $fails(1);
+            $fails(2);
+            FakeApi::$reply = null;
+            $works(3);
+
+            FakeApi::$reply = $down;
+            $fails(4);
+            $fails(5);
+            $fails(6);
+            $this->assertCount(6, FakeApi::$calls, $code);
+            $fails(7); // paused: not sent
+            $works(9); // a known answer is still used
+            $this->assertCount(6, FakeApi::$calls, $code);
+
+            // After the pause, one more failure pauses again.
+            $this->clock->sleep(6);
+            $fails(7);
+            $fails(8);
+            $this->assertCount(7, FakeApi::$calls, $code);
 
             $this->clock->sleep(6);
             FakeApi::$reply = null;
-            $this->assertSame('DE', $this->json("91.0.{$block}.2")['countryCode']);
-            $this->assertCount(2, FakeApi::$calls, $code);
+            $works(8);
+            FakeApi::$reply = $down;
+            $fails(10);
+            FakeApi::$reply = null;
+            $works(11);
+            $this->assertCount(10, FakeApi::$calls, $code);
         }
     }
 
@@ -311,7 +334,6 @@ class LookupTest extends TestCase
         };
 
         $this->assertSame('network_error', $this->json('91.0.0.1')['error']);
-        $this->clock->sleep(6); // past the pause after a network error
         $this->assertSame('http_500', $this->json('91.0.0.2')['error']);
 
         $this->assertCount(2, $seen);
