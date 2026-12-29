@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 
 class CountryRulesTest extends TestCase
 {
-    private function status(string $path, ?string $ip = '91.0.0.1'): int
+    private function statusOf(string $path, ?string $ip = '91.0.0.1'): int
     {
         return $this->visit($ip, $path)->getStatusCode();
     }
@@ -26,35 +26,35 @@ class CountryRulesTest extends TestCase
         $this->assertSame(403, $blocked->getStatusCode());
         $this->assertStringContainsString('no-store', (string) $blocked->headers->get('Cache-Control'));
         $this->assertStringContainsString('private', (string) $blocked->headers->get('Cache-Control'));
-        $this->assertSame(451, $this->status('/legal'));
-        $this->assertSame(200, $this->status('/other'));
+        $this->assertSame(451, $this->statusOf('/legal'));
+        $this->assertSame(200, $this->statusOf('/other'));
     }
 
     public function test_allow_lets_through_only_the_listed_countries(): void
     {
-        $this->assertSame(200, $this->status('/eu'));
-        $this->assertSame(403, $this->status('/au'));
+        $this->assertSame(200, $this->statusOf('/eu'));
+        $this->assertSame(403, $this->statusOf('/au'));
     }
 
     public function test_an_unknown_country_is_let_through_unless_unknown_is_block(): void
     {
         FakeApi::$reply = fn () => FakeApi::json(500, []);
 
-        $this->assertSame(200, $this->status('/lenient'));
-        $this->assertSame(403, $this->status('/strict'));
+        $this->assertSame(200, $this->statusOf('/lenient'));
+        $this->assertSame(403, $this->statusOf('/strict'));
 
         $this->boot(['unknown_country' => 'block']);
-        $this->assertSame(403, $this->status('/other'));
+        $this->assertSame(403, $this->statusOf('/other'));
     }
 
     public function test_a_rule_holds_for_every_way_of_reaching_the_controller(): void
     {
         foreach (['/blocked', '/blocked?x=1', '/%62locked', '/report', '/report.json', '/report.xml', '/forwarding', '/shop'] as $path) {
-            $this->assertSame(403, $this->status($path), $path);
+            $this->assertSame(403, $this->statusOf($path), $path);
         }
 
         foreach (['/blocked/', '/BLOCKED'] as $path) {
-            $this->assertNotSame(200, $this->status($path), $path);
+            $this->assertNotSame(200, $this->statusOf($path), $path);
         }
 
         $this->assertSame(403, $this->visit('91.0.0.1', '/blocked', 'HEAD')->getStatusCode());
@@ -62,7 +62,7 @@ class CountryRulesTest extends TestCase
 
     public function test_a_rule_on_a_parent_class_holds(): void
     {
-        $this->assertSame(403, $this->status('/account'));
+        $this->assertSame(403, $this->statusOf('/account'));
     }
 
     public function test_a_custom_refusal(): void
@@ -85,7 +85,7 @@ class CountryRulesTest extends TestCase
             $ran++;
         };
 
-        $this->assertSame(403, $this->status('/blocked'));
+        $this->assertSame(403, $this->statusOf('/blocked'));
         $this->assertSame(1, $ran);
     }
 
@@ -93,23 +93,23 @@ class CountryRulesTest extends TestCase
     {
         $this->boot(['block_countries' => ['de']]);
 
-        $this->assertSame(403, $this->status('/'));
-        $this->assertSame(403, $this->status('/au'));
+        $this->assertSame(403, $this->statusOf('/'));
+        $this->assertSame(403, $this->statusOf('/au'));
         $this->assertCount(1, FakeApi::$calls);
     }
 
     public function test_an_app_wide_allow_list(): void
     {
         $this->boot(['allow_countries' => ['AU'], 'refusal_status' => 451]);
-        $this->assertSame(451, $this->status('/'));
+        $this->assertSame(451, $this->statusOf('/'));
 
         $this->boot(['allow_countries' => ['DE']]);
-        $this->assertSame(200, $this->status('/'));
+        $this->assertSame(200, $this->statusOf('/'));
     }
 
     public function test_mistakes_in_a_rule_are_errors(): void
     {
-        $this->assertSame(500, $this->status('/bad-code'));
+        $this->assertSame(500, $this->statusOf('/bad-code'));
         $this->assertInstanceOf(InvalidArgumentException::class, $this->thrown()[0] ?? null);
 
         $mistakes = [
