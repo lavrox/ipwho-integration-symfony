@@ -237,7 +237,7 @@ final class LookupClient
      */
     private function answer(string $ip, string $key, ?array $entry, ?array $data, ?string $error): IpInfo
     {
-        $this->write($key, $entry === null, [
+        $this->write($key, $entry, [
             'until' => $this->now() + $this->cacheTtl,
             'known' => true,
             'data' => $data,
@@ -256,9 +256,9 @@ final class LookupClient
         if ($refused) {
             $this->pause($code);
         } elseif ($known !== null) {
-            $this->write($key, false, ['until' => $this->now() + self::RETRY] + $known, $this->cacheTtl + self::KEEP);
+            $this->write($key, $entry, ['until' => $this->now() + self::RETRY] + $known, $this->cacheTtl + self::KEEP);
         } else {
-            $this->write($key, $entry === null, [
+            $this->write($key, $entry, [
                 'until' => $this->now() + self::RETRY,
                 'known' => false,
                 'data' => null,
@@ -305,19 +305,27 @@ final class LookupClient
      * Stores an entry. A new one takes the next of maxEntries slots and drops
      * whatever had that slot before, which bounds the cache in any store.
      *
+     * @param  array<string, mixed>|null  $before  The entry being replaced.
      * @param  array<string, mixed>  $value
      */
-    private function write(string $key, bool $new, array $value, int $seconds): void
+    private function write(string $key, ?array $before, array $value, int $seconds): void
     {
-        if ($new) {
-            $slot = self::PREFIX.'slot.'.($this->store->increment(self::PREFIX.'next') % $this->maxEntries);
+        if ($before === null) {
+            $number = $this->store->increment(self::PREFIX.'next') % $this->maxEntries;
+            $slot = self::PREFIX.'slot.'.$number;
             $old = $this->store->get($slot);
 
-            if (is_string($old) && $old !== $key) {
+            // Only if the old one still belongs here: it may have expired and
+            // come back with another slot.
+            if (is_string($old) && $old !== $key && ($this->read($old)['slot'] ?? null) === $number) {
                 $this->store->forget($old);
             }
 
-            $this->store->put($slot, $key, $this->cacheTtl + self::KEEP);
+            // The slot records are kept for good: there are only maxEntries of them.
+            $this->store->put($slot, $key, null);
+            $value['slot'] = $number;
+        } else {
+            $value['slot'] = $before['slot'] ?? null;
         }
 
         $this->store->put($key, $value, $seconds);
